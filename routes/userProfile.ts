@@ -14,8 +14,20 @@ import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
+// @ts-expect-error FIXME due to non-existing type definitions for notevil
+import { eval as safeEval } from 'notevil'
 
 const entities = new Entities()
+
+function isSafeCode (code: string): boolean {
+  const forbiddenKeywords = [
+    'process', 'require', 'constructor', 'global', 'prototype',
+    '__proto__', 'function', 'exec', 'spawn', 'module', 'fs',
+    'child_process', 'import', 'eval', 'mainmodule', 'window', 'document'
+  ]
+  const normalized = code.toLowerCase()
+  return !forbiddenKeywords.some(keyword => normalized.includes(keyword))
+}
 
 function favicon () {
   return utils.extractFilename(config.get('application.favicon'))
@@ -55,10 +67,10 @@ export function getUserProfile () {
       req.app.locals.abused_ssti_bug = true
       const code = username?.substring(2, username.length - 1)
       try {
-        if (!code) {
-          throw new Error('Username is null')
+        if (!code || !isSafeCode(code)) {
+          throw new Error('Unsafe code execution blocked')
         }
-        username = eval(code) // eslint-disable-line no-eval
+        username = safeEval(code)
       } catch (err) {
         username = '\\' + username
       }
